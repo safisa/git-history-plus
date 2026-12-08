@@ -30,8 +30,9 @@ buttons and menu items.
 
 - **History views** for the repository, the active file (following renames), a folder (right-click it in the
   Explorer), or the selected lines.
-- **Commit graph** in a dense table with branch and tag badges. Filtered views (a file, a search, an author) draw a
-  simple timeline, since lanes can't be drawn when the commits in between are hidden.
+- **Commit graph** in a dense table with branch and tag badges. The checked-out commit is a ring and merge commits
+  are marked; drag the Graph header's edge to give a wide graph more room. Filtered views (a file, a search, an
+  author) draw a simple timeline, since lanes can't be drawn when the commits in between are hidden.
 - **Uncommitted changes** as a dashed row on top of the history. Its files open as HEAD ↔ working tree diffs, and in
   file or folder history it counts only the changes under that path.
 - **Filters**: current, all or one branch; author (including **"Me"**); message, commit hash or file path search

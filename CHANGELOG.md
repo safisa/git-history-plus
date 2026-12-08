@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.2.0
+
+A clearer commit graph. Commands and settings are unchanged.
+
+- **HEAD and merge markers**: the checked-out commit is drawn as a hollow ring and a merge commit as a ring around a
+  dot, so both stand out without reading the badges.
+- **Colours**: a branch line that starts takes a colour that no other line on its row is using, as long as one of the
+  six is free. Two branches drawn side by side no longer share a colour for no reason.
+- **Connectors**: a line that joins or leaves a commit from another lane runs level with the commit and turns with a
+  rounded corner, instead of slanting across the lanes in between.
+- **Resizable Graph column**: drag the right edge of the Graph header (or focus it and use the arrow keys) to give a
+  wide graph more room, or less. The width is remembered. A graph that is still wider than its column fades out at
+  the edge instead of being cut off.
+
 ## 1.1.1
 
 A refreshed store page. Commands and settings are unchanged.
