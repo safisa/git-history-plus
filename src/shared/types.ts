@@ -52,6 +52,12 @@ export interface LogQuery {
   pageSize: number;
   graphCarry?: GraphCarry;
 }
+/**
+ * Number of lane colours. webview/styles.css defines `.lane-color-0` … `.lane-color-5` as the
+ * theme's `charts.blue|green|yellow|orange|purple|red`, each falling back to a `gitDecoration.*`
+ * colour; the two must match.
+ */
+export const LANE_COLORS = 6;
 export interface GraphCarry {
   lanes: (Hash | null)[];
   colors: number[];

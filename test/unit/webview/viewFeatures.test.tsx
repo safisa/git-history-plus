@@ -79,10 +79,60 @@ describe('resizable columns', () => {
     expect(saved(h.sent)).toEqual([{ columns: { hash: 400 } }]);
   });
 
-  it('the narrow layout has no resizable columns', async () => {
+  it('the narrow layout keeps only the Graph handle', async () => {
     const h = await mountApp({ width: 500 });
     cleanup = h.cleanup;
-    expect(h.container.querySelector('.column-resizer')).toBeNull();
+    const handles = [...h.container.querySelectorAll('.column-resizer')];
+    expect(handles.map((r) => r.getAttribute('aria-label'))).toEqual(['Resize Graph column']);
+  });
+
+  describe('the Graph column', () => {
+    const graphMax = (h: { grid(): HTMLElement }) => h.grid().style.getPropertyValue('--graph-max');
+
+    it('is as wide as its graph (up to the stylesheet limit) until its edge is moved', async () => {
+      const h = await mountApp({ width: 900 });
+      cleanup = h.cleanup;
+      expect(resizer(h.container, 'Graph')).not.toBeNull();
+      expect(graphMax(h)).toBe('');
+    });
+
+    it('arrowing right raises the limit on its width, which is saved', async () => {
+      const h = await mountApp({ width: 900 });
+      cleanup = h.cleanup;
+      const graph = resizer(h.container, 'Graph');
+      key(graph, 'ArrowRight'); // from the 44 px a one-lane graph takes
+      expect(graph.getAttribute('aria-valuenow')).toBe('52');
+      expect(graphMax(h)).toMatch(/^min\(52px, /);
+      key(graph, 'ArrowLeft');
+      key(graph, 'ArrowLeft');
+      expect(graph.getAttribute('aria-valuenow')).toBe('44'); // never narrower than one lane and its room
+      await wait(450);
+      expect(saved(h.sent)).toEqual([{ graphWidth: 44 }]);
+    });
+
+    it('dragging its edge to the right widens it; the drag is saved as soon as it ends', async () => {
+      const h = await mountApp({ width: 900 });
+      cleanup = h.cleanup;
+      const graph = resizer(h.container, 'Graph');
+      const pointer = (type: string, clientX: number) =>
+        graph.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX, button: 0 }));
+      act(() => {
+        pointer('pointerdown', 44);
+        pointer('pointermove', 300);
+      });
+      act(() => pointer('pointerup', 300));
+      await flush();
+      expect(graphMax(h)).toMatch(/^min\(300px, /);
+      expect(saved(h.sent)).toEqual([{ graphWidth: 300 }]);
+    });
+
+    it('starts from the remembered limit and always leaves the message its room', async () => {
+      const h = await mountApp({ width: 900, layout: { graphWidth: 500 } });
+      cleanup = h.cleanup;
+      // 120 px for the message beside the Author (120), Date (120) and Hash (64) columns.
+      expect(graphMax(h)).toBe('min(500px, 100% - 424px)');
+      expect(resizer(h.container, 'Graph').getAttribute('aria-valuenow')).toBe('500');
+    });
   });
 });
 
@@ -351,13 +401,21 @@ describe('review fixes', () => {
     const h = await mountApp({ width: 900 });
     cleanup = h.cleanup;
     const handles = [...h.container.querySelectorAll<HTMLElement>('.column-resizer')];
-    expect(handles.map((r) => r.tabIndex)).toEqual([0, -1, -1]);
-    handles[0]!.focus();
-    key(handles[0]!, 'ArrowDown');
-    expect(document.activeElement).toBe(handles[1]);
-    expect(handles.map((r) => r.tabIndex)).toEqual([-1, 0, -1]);
+    expect(handles.map((r) => r.getAttribute('aria-label')?.split(' ')[1])).toEqual([
+      'Graph',
+      'Author',
+      'Date',
+      'Hash',
+    ]);
+    expect(handles.map((r) => r.tabIndex)).toEqual([-1, 0, -1, -1]);
+    handles[1]!.focus();
+    key(handles[1]!, 'ArrowDown');
+    expect(document.activeElement).toBe(handles[2]);
+    expect(handles.map((r) => r.tabIndex)).toEqual([-1, -1, 0, -1]);
+    key(handles[2]!, 'ArrowUp');
     key(handles[1]!, 'ArrowUp');
     expect(document.activeElement).toBe(handles[0]);
+    expect(handles.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1]);
   });
 
   it('the uncommitted details are asked for afresh when selected again or the view regains focus', async () => {

@@ -353,6 +353,8 @@ export function App({ store }: { store?: Store }) {
           onBadgeContextMenu={onBadgeContextMenu}
           columns={view.columns}
           onResizeColumn={view.resizeColumn}
+          graphWidth={view.graphWidth}
+          onResizeGraph={view.resizeGraph}
           onResizeColumnEnd={view.flush}
         />
         {wide && (

@@ -14,6 +14,8 @@ import {
 import {
   COLUMN_MAX_WIDTH,
   COLUMN_MIN_WIDTH,
+  GRAPH_MAX_WIDTH,
+  GRAPH_MIN_WIDTH,
   type Column,
   type ViewSettings,
 } from '../../src/shared/protocol';
@@ -48,9 +50,12 @@ export interface CommitTableProps {
   onGridKeyDown?(e: KeyboardEvent<HTMLDivElement>): void;
   onRowContextMenu?(hash: Hash, e: MouseEvent): void;
   onBadgeContextMenu?(ref: Ref, hash: Hash, e: MouseEvent): void;
-  /** Widths of the Author, Date and Hash columns (the message takes the rest). */
+  /** Widths of the Author, Date and Hash columns (the graph and the message take the rest). */
   columns?: Record<Column, number>;
   onResizeColumn?(column: Column, width: number): void;
+  /** The user's limit on the graph column's width; without one it stops at a share of the table. */
+  graphWidth?: number;
+  onResizeGraph?(width: number): void;
   /** A column drag ended. */
   onResizeColumnEnd?(): void;
 }
@@ -63,6 +68,13 @@ const COLUMN_CLASS = ['cell-graph', 'cell-message', 'cell-author', 'cell-date', 
 /** The resizable column under each header, by position. */
 const RESIZABLE: (Column | undefined)[] = [undefined, undefined, 'author', 'date', 'hash'];
 const COLUMN_STEP = 8;
+/**
+ * Empty room right of the last lane. A graph wider than its column fades out over this strip (see
+ * `.cell-graph` in styles.css); a graph that fits has nothing there to fade.
+ */
+const GRAPH_FADE = 8;
+/** What the graph column, however wide the user makes it, leaves for the message. */
+const MESSAGE_MIN_WIDTH = 120;
 const COMPACT_COLUMNS = 2;
 
 /** Hidden webviews and detached nodes measure 0; never let a row collapse to nothing. */
@@ -71,7 +83,7 @@ const measure = (el: Element) => el.getBoundingClientRect().height || ROW_HEIGHT
 export function CommitTable(p: CommitTableProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   /** The one column handle in the Tab order (Up/Down move between them). */
-  const [activeResizer, setActiveResizer] = useState<Column>('author');
+  const [activeResizer, setActiveResizer] = useState<Column | 'graph'>('author');
   const columns = p.compact ? COMPACT_COLUMNS : COLUMNS.length;
   const expandedAt = p.expanded && p.renderDetails ? p.commits.findIndex((c) => c.hash === p.expanded) : -1;
   /** Virtual index of the in-place details row, or -1. */
@@ -119,8 +131,12 @@ export function CommitTable(p: CommitTableProps) {
   const activeRendered =
     selectedAt >= 0 && !(empty && loading) && items.some((i) => i.index === virtualOf(selectedAt));
   const cols = p.columns ?? DEFAULT_COLUMNS;
+  /** The width that shows the whole graph. */
+  const graphFit = Math.max(lanes * LANE_WIDTH + GRAPH_FADE, GRAPH_MIN_WIDTH);
+  const beside = MESSAGE_MIN_WIDTH + (p.compact ? 0 : cols.author + cols.date + cols.hash);
   const gridStyle = {
-    '--graph-width': `${Math.max(lanes * LANE_WIDTH, 44)}px`,
+    '--graph-width': `${graphFit}px`,
+    ...(p.graphWidth !== undefined && { '--graph-max': `min(${p.graphWidth}px, 100% - ${beside}px)` }),
     '--col-author': `${cols.author}px`,
     '--col-date': `${cols.date}px`,
     '--col-hash': `${cols.hash}px`,
@@ -147,10 +163,27 @@ export function CommitTable(p: CommitTableProps) {
               const column = RESIZABLE[i];
               return (
                 <div key={c} role="columnheader" className={`cell ${COLUMN_CLASS[i]}`}>
+                  {i === 0 && p.onResizeGraph && (
+                    <ColumnResizer
+                      label={c}
+                      edge="right"
+                      width={p.graphWidth ?? graphFit}
+                      min={GRAPH_MIN_WIDTH}
+                      max={GRAPH_MAX_WIDTH}
+                      // Its only neighbours are the other columns' handles, which a narrow table lacks.
+                      tabStop={activeResizer === 'graph' || !!p.compact}
+                      onFocus={() => setActiveResizer('graph')}
+                      onResize={p.onResizeGraph}
+                      onEnd={p.onResizeColumnEnd}
+                    />
+                  )}
                   {column && p.onResizeColumn && (
                     <ColumnResizer
                       label={c}
+                      edge="left"
                       width={cols[column]}
+                      min={COLUMN_MIN_WIDTH}
+                      max={COLUMN_MAX_WIDTH}
                       tabStop={column === activeResizer}
                       onFocus={() => setActiveResizer(column)}
                       onResize={(w) => p.onResizeColumn!(column, w)}
@@ -247,7 +280,15 @@ export function CommitTable(p: CommitTableProps) {
 
 interface ColumnResizerProps {
   label: string;
+  /**
+   * The edge of its column the handle is on. Moving it away from the column widens the column:
+   * leftwards for one on the `left` edge, rightwards for one on the `right`.
+   */
+  edge: 'left' | 'right';
+  /** The width set for the column. On the `right` edge it is a limit the column may not reach. */
   width: number;
+  min: number;
+  max: number;
   /** The handles share one Tab stop; this one holds it. */
   tabStop: boolean;
   onFocus(): void;
@@ -256,12 +297,19 @@ interface ColumnResizerProps {
 }
 
 /**
- * The handle on a column's left edge: dragging it left (or ArrowLeft) widens the column, the
- * message column gives up the room. Home and End jump to the limits; Up and Down move to the
- * previous or next column's handle.
+ * The handle on a column's edge: dragging it away from the column (or the arrow key that way)
+ * widens the column, the message column gives up the room. Home and End jump to the limits; Up and
+ * Down move to the previous or next column's handle.
  */
 function ColumnResizer(p: ColumnResizerProps) {
   const drag = useRef<{ x: number; width: number }>(undefined);
+  const grow = p.edge === 'left' ? -1 : 1;
+  /**
+   * The width a resize starts from. The graph column (`right` edge) can be narrower than its limit,
+   * so its resize starts from what is on screen; an unrendered cell measures 0.
+   */
+  const current = (handle: HTMLElement) =>
+    (p.edge === 'right' && handle.parentElement?.getBoundingClientRect().width) || p.width;
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       const all = [
@@ -275,13 +323,13 @@ function ColumnResizer(p: ColumnResizerProps) {
     }
     const next =
       e.key === 'ArrowLeft'
-        ? p.width + COLUMN_STEP
+        ? current(e.currentTarget) - grow * COLUMN_STEP
         : e.key === 'ArrowRight'
-          ? p.width - COLUMN_STEP
+          ? current(e.currentTarget) + grow * COLUMN_STEP
           : e.key === 'Home'
-            ? COLUMN_MIN_WIDTH
+            ? p.min
             : e.key === 'End'
-              ? COLUMN_MAX_WIDTH
+              ? p.max
               : undefined;
     if (next === undefined) return;
     e.preventDefault();
@@ -291,7 +339,7 @@ function ColumnResizer(p: ColumnResizerProps) {
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.stopPropagation();
-    drag.current = { x: e.clientX, width: p.width };
+    drag.current = { x: e.clientX, width: current(e.currentTarget) };
     try {
       e.currentTarget.setPointerCapture?.(e.pointerId);
     } catch {
@@ -299,7 +347,7 @@ function ColumnResizer(p: ColumnResizerProps) {
     }
   };
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (drag.current) p.onResize(drag.current.width + drag.current.x - e.clientX);
+    if (drag.current) p.onResize(drag.current.width + grow * (e.clientX - drag.current.x));
   };
   const onPointerUp = () => {
     if (drag.current) p.onEnd?.();
@@ -311,10 +359,10 @@ function ColumnResizer(p: ColumnResizerProps) {
       aria-orientation="vertical"
       aria-label={`Resize ${p.label} column`}
       aria-valuenow={p.width}
-      aria-valuemin={COLUMN_MIN_WIDTH}
-      aria-valuemax={COLUMN_MAX_WIDTH}
+      aria-valuemin={p.min}
+      aria-valuemax={p.max}
       tabIndex={p.tabStop ? 0 : -1}
-      className="column-resizer"
+      className={`column-resizer${p.edge === 'right' ? ' column-resizer--right' : ''}`}
       onFocus={p.onFocus}
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}

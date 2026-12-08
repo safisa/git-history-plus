@@ -62,7 +62,16 @@ export const CommitRow = memo(function CommitRow(p: CommitRowProps) {
       }
     >
       <div role="gridcell" className="cell cell-graph">
-        {p.graph && <GraphCell row={p.graph} lanes={p.lanes} worktree={worktree} dashedFrom={p.dashedFrom} />}
+        {p.graph && (
+          <GraphCell
+            row={p.graph}
+            lanes={p.lanes}
+            worktree={worktree}
+            dashedFrom={p.dashedFrom}
+            head={commit.refs.some((r) => r.current)}
+            merge={commit.parents.length > 1}
+          />
+        )}
       </div>
       <div role="gridcell" className="cell cell-message">
         {groupRefs(commit.refs).map(({ ref: r, remotes }) => (

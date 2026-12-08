@@ -8,6 +8,9 @@ export type Column = 'author' | 'date' | 'hash';
 export const COLUMNS: readonly Column[] = ['author', 'date', 'hash'];
 export const COLUMN_MIN_WIDTH = 40;
 export const COLUMN_MAX_WIDTH = 400;
+/** The range of the limit a user can put on the graph column's width, in pixels. */
+export const GRAPH_MIN_WIDTH = 44;
+export const GRAPH_MAX_WIDTH = 1200;
 /**
  * The most commits one `log` request may ask for with `count` (a refresh reloading what was
  * listed); a longer list is reloaded in several requests.
@@ -18,6 +21,11 @@ export const LOG_COUNT_MAX = 5000;
 export interface ViewLayout {
   panelWidth?: number;
   columns?: Partial<Record<Column, number>>;
+  /**
+   * The widest the graph column may get, once the user has moved its edge. The column is never
+   * wider than its graph; without a limit of the user's it stops at a share of the table.
+   */
+  graphWidth?: number;
   /** Changed files shown as a folder tree rather than a flat list. */
   fileTree?: boolean;
 }

@@ -1,8 +1,32 @@
-import type { Commit, GraphCarry, GraphRow, GraphSegment, Hash } from '../shared/types';
+import {
+  LANE_COLORS,
+  type Commit,
+  type GraphCarry,
+  type GraphRow,
+  type GraphSegment,
+  type Hash,
+} from '../shared/types';
+
+/**
+ * The next palette colour from `start` on that is not `busy`; when every colour is, the next one
+ * that at least differs from the lines right beside the new lane (`near`).
+ */
+function pickColor(start: number, busy: Set<number>, near: Set<number>): number {
+  for (const avoid of [busy, near]) {
+    for (let i = 0; i < LANE_COLORS; i++) {
+      const color = (start + i) % LANE_COLORS;
+      if (!avoid.has(color)) return color;
+    }
+  }
+  return start % LANE_COLORS;
+}
 
 /**
  * Assigns each commit (newest first) to a lane and emits the line segments
  * needed to draw it. `carry` threads lane state across pages so paging is seamless.
+ *
+ * A lane that opens takes a colour none of the row's lines uses (lines that end on the row
+ * included), so two branches drawn side by side only share a colour once the palette runs out.
  */
 export function computeGraph(
   commits: Pick<Commit, 'hash' | 'parents'>[],
@@ -21,9 +45,24 @@ export function computeGraph(
     let lane = matches[0] ?? lanes.indexOf(null);
     if (lane === -1) lane = lanes.length;
 
+    /** Colours of the lines on this row; a lane that opens here avoids them. */
+    const busy = new Set<number>();
+    const open = (k: number, ...beside: number[]) => {
+      const near = new Set(beside);
+      // The nearest line on each side, however many empty lanes lie between.
+      const left = lanes.findLastIndex((h, j) => j < k && h !== null);
+      const right = lanes.findIndex((h, j) => j > k && h !== null);
+      for (const j of [left, right]) if (j !== -1) near.add((colors[j] as number) % LANE_COLORS);
+      const color = pickColor(nextColor, busy, near);
+      colors[k] = color;
+      busy.add(color);
+      nextColor = color + 1;
+    };
+
     const segments: GraphSegment[] = [];
     lanes.forEach((h, j) => {
       if (h !== null) {
+        busy.add((colors[j] as number) % LANE_COLORS);
         segments.push({
           from: j,
           to: matches.includes(j) ? lane : j,
@@ -37,7 +76,7 @@ export function computeGraph(
     for (const j of matches) lanes[j] = null;
     const first = c.parents[0] ?? null;
     lanes[lane] = first;
-    if (isNewLane) colors[lane] = nextColor++;
+    if (isNewLane) open(lane);
     const row = { lane, color: colors[lane] as number };
 
     const opened = new Set<number>();
@@ -47,7 +86,7 @@ export function computeGraph(
         k = lanes.findIndex((h, j) => h === null && j !== lane);
         if (k === -1) k = lanes.length;
         lanes[k] = p;
-        colors[k] = nextColor++;
+        open(k, row.color);
         opened.add(k);
       }
       segments.push({ from: lane, to: k, half: 'bottom', color: colors[k] as number });

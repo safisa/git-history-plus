@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import {
   COLUMN_MAX_WIDTH,
   COLUMN_MIN_WIDTH,
+  GRAPH_MAX_WIDTH,
+  GRAPH_MIN_WIDTH,
   PANEL_MAX_WIDTH,
   PANEL_MIN_WIDTH,
   type Column,
@@ -16,6 +18,7 @@ const SAVE_MS = 400;
 const clamp = (w: number, min: number, max: number) => Math.max(min, Math.min(max, Math.round(w)));
 export const clampPanel = (w: number) => clamp(w, PANEL_MIN_WIDTH, PANEL_MAX_WIDTH);
 export const clampColumn = (w: number) => clamp(w, COLUMN_MIN_WIDTH, COLUMN_MAX_WIDTH);
+export const clampGraph = (w: number) => clamp(w, GRAPH_MIN_WIDTH, GRAPH_MAX_WIDTH);
 
 /** Merges `patch` into `base`, column by column. */
 function merge(base: ViewLayout, patch: ViewLayout): ViewLayout {
@@ -25,15 +28,17 @@ function merge(base: ViewLayout, patch: ViewLayout): ViewLayout {
 }
 
 /**
- * The layout the user can change (details panel width, column widths, file tree), starting from
+ * The layout the user can change (details panel width, column widths, graph width, file tree), starting from
  * the one the extension remembered. Changes are saved back once the user stops; `flush` saves now.
  * The remembered layout never overrides something the user has already changed in this view.
  */
 export function useLayout(remembered: ViewLayout | undefined, save: (layout: ViewLayout) => void) {
   const [panelWidth, setPanelWidth] = useState(PANEL_DEFAULT);
   const [columns, setColumns] = useState<Record<Column, number>>({ ...DEFAULT_COLUMNS });
+  /** The user's limit on the graph column's width; undefined until they move its edge. */
+  const [graphWidth, setGraphWidth] = useState<number>();
   const [fileTree, setFileTree] = useState(false);
-  /** What the user changed in this view: panelWidth, fileTree and `column:<name>`. */
+  /** What the user changed in this view: panelWidth, graphWidth, fileTree and `column:<name>`. */
   const touched = useRef(new Set<string>());
   const pending = useRef<ViewLayout>({});
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -45,6 +50,8 @@ export function useLayout(remembered: ViewLayout | undefined, save: (layout: Vie
     const t = touched.current;
     if (remembered.panelWidth !== undefined && !t.has('panelWidth'))
       setPanelWidth(clampPanel(remembered.panelWidth));
+    if (remembered.graphWidth !== undefined && !t.has('graphWidth'))
+      setGraphWidth(clampGraph(remembered.graphWidth));
     if (remembered.fileTree !== undefined && !t.has('fileTree')) setFileTree(remembered.fileTree);
     const cols = remembered.columns;
     if (cols)
@@ -73,6 +80,7 @@ export function useLayout(remembered: ViewLayout | undefined, save: (layout: Vie
   return {
     panelWidth,
     columns,
+    graphWidth,
     fileTree,
     /** Sets the details panel width; saved once the user stops. */
     resizePanel(w: number) {
@@ -87,6 +95,13 @@ export function useLayout(remembered: ViewLayout | undefined, save: (layout: Vie
       touched.current.add(`column:${column}`);
       setColumns((cur) => ({ ...cur, [column]: width }));
       queue({ columns: { [column]: width } });
+    },
+    /** Sets the limit on the graph column's width; saved once the user stops. */
+    resizeGraph(w: number) {
+      const width = clampGraph(w);
+      touched.current.add('graphWidth');
+      setGraphWidth(width);
+      queue({ graphWidth: width });
     },
     /** Shows changed files as a tree or a list; saved at once. */
     setFileTree(tree: boolean) {

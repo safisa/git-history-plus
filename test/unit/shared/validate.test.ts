@@ -128,6 +128,14 @@ describe('validateRequest', () => {
       expect(validateRequest({ id: 1, type: 'saveLayout', layout })).toBeUndefined();
   });
 
+  it('validates saveLayout graphWidth: a whole number of pixels from 44 to 1200', () => {
+    const save = (graphWidth: unknown) =>
+      validateRequest({ id: 1, type: 'saveLayout', layout: { graphWidth } });
+    expect(save(44)).toEqual({ id: 1, type: 'saveLayout', layout: { graphWidth: 44 } });
+    expect(save(1200)).toEqual({ id: 1, type: 'saveLayout', layout: { graphWidth: 1200 } });
+    for (const bad of [43, 1201, 100.5, '100', null]) expect(save(bad)).toBeUndefined();
+  });
+
   it('validates openDiff pinned: a boolean, kept only when true', () => {
     const file = { status: 'M', path: 'a.txt' };
     expect(validateRequest({ id: 1, type: 'openDiff', hash: 'abcd1234', file, pinned: true })).toEqual({

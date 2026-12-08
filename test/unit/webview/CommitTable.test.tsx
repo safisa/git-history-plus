@@ -33,6 +33,29 @@ function table(commits: Commit[], over: Partial<CommitTableProps> = {}) {
 const dataRows = (root: Element) => [...root.querySelectorAll('[role="row"][data-hash]')];
 
 describe('CommitTable', () => {
+  it('marks the checked-out commit and merge commits in the graph, and no other commit', () => {
+    const commits = [
+      makeCommit(0, { refs: [makeRef({ kind: 'branch', name: 'main', current: true })] }),
+      makeCommit(1, { parents: ['a'.repeat(40), 'b'.repeat(40)] }),
+      makeCommit(2, { refs: [makeRef({ kind: 'branch', name: 'other' })] }),
+    ];
+    const { container } = table(commits);
+    const marker = (row: Element) =>
+      row
+        .querySelector('.graph-node')!
+        .getAttribute('class')!
+        .split(' ')
+        .filter((c) => c.startsWith('is-'));
+    expect(dataRows(container).map(marker)).toEqual([['is-head'], ['is-merge'], []]);
+  });
+
+  it('sizes the graph column to its lanes plus the strip that fades out a clipped graph', () => {
+    const graph: GraphRow[] = [{ lane: 4, color: 0, segments: [] }];
+    const { container } = table([makeCommit(0)], { graph });
+    const grid = container.querySelector<HTMLElement>('[role="grid"]')!;
+    expect(grid.style.getPropertyValue('--graph-width')).toBe('68px'); // 5 lanes of 12 px + 8 px
+  });
+
   it('virtualizes: 10,000 commits render fewer than 100 rows', () => {
     const commits = Array.from({ length: 10_000 }, (_, i) => makeCommit(i));
     const { container } = table(commits);

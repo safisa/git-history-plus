@@ -2,6 +2,8 @@ import {
   COLUMN_MAX_WIDTH,
   COLUMN_MIN_WIDTH,
   COLUMNS,
+  GRAPH_MAX_WIDTH,
+  GRAPH_MIN_WIDTH,
   LOG_COUNT_MAX,
   PANEL_MAX_WIDTH,
   PANEL_MIN_WIDTH,
@@ -201,6 +203,7 @@ export function sanitizeLayout(v: unknown): ViewLayout | undefined {
     }
     if (Object.keys(columns).length > 0) out.columns = columns;
   }
+  if (inRange(v.graphWidth, GRAPH_MIN_WIDTH, GRAPH_MAX_WIDTH)) out.graphWidth = v.graphWidth;
   if (typeof v.fileTree === 'boolean') out.fileTree = v.fileTree;
   return out;
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeGraph, computeTimeline } from '../../../src/git/graph';
+import { LANE_COLORS } from '../../../src/shared/types';
 
 const c = (hash: string, ...parents: string[]) => ({ hash, parents });
 const seg = (r: { segments: { from: number; to: number; half: string }[] }, half: string) =>
@@ -45,6 +46,46 @@ describe('computeGraph', () => {
     expect(new Set(rows.map((r) => r.color)).size).toBe(1);
     const m = computeGraph(MERGE).rows;
     expect(m[0]!.color).not.toBe(m[2]!.color);
+  });
+
+  describe('lane colours', () => {
+    /** `n` branch tips, each waiting for its own parent: lanes 0..n-1, opened in order. */
+    const tips = (n: number) => Array.from({ length: n }, (_, i) => c(`t${i}`, `p${i}`));
+    const hue = (color: number) => color % LANE_COLORS;
+
+    it('gives a new lane a colour no live lane is using while one is free', () => {
+      // Six live lanes use all six colours; the root p1 then ends lane 1 and frees its colour.
+      const { rows } = computeGraph([...tips(LANE_COLORS), c('p1'), c('new', 'x')]);
+      const live = [0, 2, 3, 4, 5].map((i) => hue(rows[i]!.color));
+      expect(new Set(live).size).toBe(5);
+      expect(live).not.toContain(hue(rows.at(-1)!.color));
+    });
+
+    it('avoids the colours of the lanes next to it when every colour is live', () => {
+      // Eight lanes: every colour is live, twice over for two of them. p1 frees lane 1 only.
+      const { rows } = computeGraph([...tips(LANE_COLORS + 2), c('p1'), c('new', 'x')]);
+      const added = rows.at(-1)!;
+      expect(added.lane).toBe(1);
+      expect([hue(rows[0]!.color), hue(rows[2]!.color)]).not.toContain(hue(added.color));
+    });
+
+    it('looks past empty lanes for the lines next to it', () => {
+      // Nine lanes; p1 and p2 free lanes 1 and 2, so lane 1's neighbours are lanes 0 and 3.
+      const { rows } = computeGraph([...tips(LANE_COLORS + 3), c('p1'), c('p2'), c('new', 'x')]);
+      const added = rows.at(-1)!;
+      expect(added.lane).toBe(1);
+      expect([hue(rows[0]!.color), hue(rows[3]!.color)]).not.toContain(hue(added.color));
+    });
+
+    it('does not open a lane in the colour of a line that ends on the same row', () => {
+      // t0 and t1 both end at M; five one-commit roots in between move the palette on by five.
+      const roots = Array.from({ length: 5 }, (_, i) => c(`r${i}`));
+      const { rows } = computeGraph([c('t0', 'M'), c('t1', 'M'), ...roots, c('M', 'P', 'Q')]);
+      const m = rows.at(-1)!;
+      const opened = m.segments.find((s) => s.half === 'bottom' && s.from !== s.to)!;
+      expect(opened.to).toBe(1);
+      expect([hue(rows[0]!.color), hue(rows[1]!.color)]).not.toContain(hue(opened.color));
+    });
   });
 });
 
