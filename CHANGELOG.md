@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+
+Updated screenshots.
+
 ## 1.2.0
 
 A clearer commit graph. Commands and settings are unchanged.
